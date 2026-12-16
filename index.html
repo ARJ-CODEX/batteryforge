@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BatteryForge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="hamburger" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="drawer">☰</button>
+  <button id="backBtn" class="btn ghost small" aria-label="Go back to the previous view" disabled>← Back</button>
+  <img src="icon-192.png" alt="" class="logo">
+  <div class="titles"><h1>BatteryForge</h1><p id="subtitle">Linux battery monitor by A.R.J</p></div>
+  <div class="top-actions">
+    <label class="sr" for="interval">Refresh interval</label>
+    <select id="interval" aria-label="Refresh interval">
+      <option value="2">2s</option><option value="5" selected>5s</option>
+      <option value="10">10s</option><option value="30">30s</option>
+    </select>
+    <button id="pauseBtn" class="btn ghost" aria-pressed="false">Pause</button>
+    <span id="liveDot" class="live" role="status" aria-label="Live sampling"></span>
+  </div>
+</header>
+
+<nav id="drawer" class="drawer" aria-label="Main navigation" hidden>
+  <div class="drawer-head"><span>BatteryForge</span>
+    <button id="drawerClose" class="icon-btn" aria-label="Close navigation menu">✕</button></div>
+  <button class="nav-item" data-view="overview">Overview</button>
+  <button class="nav-item" data-view="batteries">Batteries</button>
+  <button class="nav-item" data-view="history">History</button>
+  <button class="nav-item" data-view="alerts">Alerts &amp; Limits</button>
+  <button class="nav-item" data-view="tips">Tips</button>
+  <button class="nav-item" data-view="guide">Guide</button>
+  <button class="nav-item" data-view="settings">Settings</button>
+  <button class="nav-item" data-view="pro">Pro &amp; Sponsor</button>
+  <p class="drawer-foot">FORGE · A.R.J<br><span id="sourceNote"></span></p>
+</nav>
+<div id="scrim" class="scrim" hidden></div>
+
+<main id="main" tabindex="-1">
+  <div id="alertBanner" class="banner" role="alert" hidden></div>
+
+  <section id="view-overview" class="view">
+    <div id="noBattery" class="panel hero-empty" hidden>
+      <h2>No battery detected</h2>
+      <p class="muted">This system reports no battery in <code>/sys/class/power_supply</code>,
+        which is normal for a desktop PC. BatteryForge still shows AC adapters, power
+        profiles, tips, and the guide. If this is a laptop, check the Guide troubleshooting section.</p>
+    </div>
+    <div class="grid-hero">
+      <div class="panel gauge-panel">
+        <div class="gauge-wrap">
+          <svg id="gauge" viewBox="0 0 220 220" role="img" aria-label="Battery charge gauge">
+            <circle class="gauge-track" cx="110" cy="110" r="92"></circle>
+            <circle id="gaugeArc" class="gauge-arc" cx="110" cy="110" r="92"></circle>
+          </svg>
+          <div class="gauge-center">
+            <div id="gaugePercent" class="gauge-percent">—</div>
+            <div id="gaugeStatus" class="gauge-status">Loading…</div>
+            <div id="gaugeTime" class="muted small"></div>
+          </div>
+        </div>
+        <p class="muted small center" id="gaugeName"></p>
+      </div>
+      <div class="cards" id="statCards"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Charge history</h2>
+        <div class="row-gap wrap">
+          <button class="btn ghost small" id="exportCsv">Export CSV</button>
+          <button class="btn ghost small" id="exportJson">Export JSON</button>
+          <button class="btn ghost small" data-goto="history">Full history</button>
+        </div></div>
+      <canvas id="chartOverview" height="170" aria-label="Battery percent history chart" role="img"></canvas>
+      <p class="legend"><span class="sw gold"></span>Charge %<span class="sw red"></span>Power (W, scaled)
+        <span class="muted" id="chartNote"></span></p>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h2>AC adapters</h2><div id="adapterSummary"><p class="muted">Loading…</p></div></div>
+      <div class="panel"><h2>Power profile</h2><div id="profileSummary"><p class="muted">Loading…</p></div>
+        <button class="btn ghost small" data-goto="alerts">Manage alerts &amp; limits</button></div>
+    </div>
+    <p class="muted small" id="sysLine"></p>
+  </section>
+
+  <section id="view-batteries" class="view" hidden>
+    <div class="panel"><div class="panel-head"><h2>Batteries</h2><span class="muted" id="batteryCount"></span></div>
+      <div id="batteryList"><p class="muted">Loading…</p></div>
+      <p class="muted small">Health is full-charge capacity divided by design capacity.
+        Fields your firmware does not expose are shown as “not reported”, never guessed.
+        Serial numbers stay on this screen and are excluded from exports.</p></div>
+  </section>
+
+  <section id="view-history" class="view" hidden>
+    <div class="panel">
+      <div class="panel-head"><h2>History</h2><span class="muted" id="historyCount"></span></div>
+      <canvas id="chartHistory" height="210" aria-label="Battery history chart" role="img"></canvas>
+      <p class="legend"><span class="sw gold"></span>Charge %<span class="sw red"></span>Power (W, scaled)</p>
+      <div class="cards" id="historyStats"></div>
+      <div class="row-gap wrap">
+        <button class="btn primary" id="exportCsv2">Export CSV</button>
+        <button class="btn ghost" id="exportJson2">Export JSON</button>
+        <button class="btn ghost" id="exportReport">Export report (JSON)</button>
+        <button class="btn danger" id="clearHistory">Clear history</button>
+      </div>
+      <p class="muted small" id="historyMsg" role="status"></p>
+      <p class="muted small">History is recorded locally while BatteryForge runs, at most one
+        sample every 5 seconds per battery, bounded to the newest 5,000 samples.</p>
+    </div>
+    <div class="panel"><h2>Recent samples</h2>
+      <div class="table-wrap"><table id="historyTable">
+        <thead><tr><th>Time</th><th>Battery</th><th>Charge</th><th>Status</th><th>Power</th><th>Voltage</th></tr></thead>
+        <tbody id="historyBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="view-alerts" class="view" hidden>
+    <div class="panel"><h2>Low-battery alerts</h2>
+      <div class="form-grid">
+        <label class="check block"><input type="checkbox" id="alertsEnabled"> Enable low-battery alerts</label>
+        <label>Low threshold (%) <input type="number" id="lowThreshold" min="5" max="60" step="1"></label>
+        <label>Critical threshold (%) <input type="number" id="criticalThreshold" min="3" max="59" step="1"></label>
+        <label>Cooldown (minutes) <input type="number" id="cooldownMin" min="1" max="240" step="1"></label>
+      </div>
+      <div class="row-gap wrap"><button class="btn primary" id="saveAlerts">Save alert settings</button>
+        <span class="muted small" id="alertsMsg" role="status"></span></div>
+      <p class="muted small">Alerts fire while discharging, show a desktop notification plus an
+        in-app banner, respect the cooldown, and re-arm after recovery or charging.</p>
+    </div>
+    <div class="panel"><h2>Charge limit</h2>
+      <div id="chargeLimitBody"><p class="muted">Loading…</p></div>
+      <div class="form-grid">
+        <label>Battery <select id="limitBattery" aria-label="Battery for charge limit"></select></label>
+        <label>Limit (%) <input type="number" id="limitValue" min="50" max="100" step="1" value="80"></label>
+      </div>
+      <div class="row-gap wrap">
+        <button class="btn ghost" id="limitPreview">Preview change</button>
+        <button class="btn primary" id="limitApply" disabled>Apply charge limit</button>
+        <span class="muted small" id="limitMsg" role="status"></span>
+      </div>
+      <div id="limitPlan" class="tool-result" role="status"></div>
+    </div>
+    <div class="panel"><h2>Power profile</h2>
+      <div id="profileBody"><p class="muted">Loading…</p></div>
+      <div class="row-gap wrap" id="profileButtons"></div>
+      <p class="muted small" id="profileMsg" role="status"></p>
+    </div>
+  </section>
+
+  <section id="view-tips" class="view" hidden>
+    <div class="panel"><h2>Battery care tips</h2>
+      <p class="muted small">Factual, general guidance. Your hardware manual wins where it differs.</p>
+      <div id="tipsList" class="tips-grid"></div>
+    </div>
+  </section>
+
+  <section id="view-guide" class="view" hidden>
+    <div class="panel"><h2>Guide</h2><div id="guideBody"></div></div>
+  </section>
+
+  <section id="view-settings" class="view" hidden>
+    <div class="panel"><h2>Settings</h2>
+      <div class="form-grid">
+        <label>Refresh interval
+          <select id="optRefresh"><option value="2">2 seconds</option><option value="5">5 seconds</option>
+            <option value="10">10 seconds</option><option value="30">30 seconds</option></select></label>
+        <label class="check block"><input type="checkbox" id="optRecord"> Record history while running</label>
+        <label class="check block"><input type="checkbox" id="optAlerts"> Enable low-battery alerts</label>
+        <label class="check block"><input type="checkbox" id="optMotion"> Reduce motion</label>
+      </div>
+      <div class="row-gap wrap"><button class="btn primary" id="saveSettings">Save settings</button>
+        <span class="muted small" id="settingsMsg" role="status"></span></div>
+      <p class="muted small">Settings and history are stored locally in your user data directory.
+        BatteryForge is offline and uploads nothing.</p>
+    </div>
+  </section>
+
+  <section id="view-pro" class="view" hidden>
+    <div class="panel"><h2>Pro &amp; Sponsor</h2>
+      <p>BatteryForge 1.0.0 is complete and free to use: monitoring, history, alerts,
+        charge-limit control where hardware allows, and power profiles are not paywalled.</p>
+      <p class="muted">A Pro edition and sponsor payment path are planned but not sold yet.
+        There is no checkout in this build, no license key is required, and nothing here
+        pretends otherwise. When payment details are ready, they will appear in an update
+        from the official repository.</p>
+      <div class="form-grid">
+        <label>License key (not active yet)
+          <input type="text" id="licenseKey" placeholder="Pro is not sold yet" disabled aria-label="License key, not active yet"></label>
+      </div>
+      <div class="row-gap wrap">
+        <button class="btn primary" id="githubBtn">A.R.J on GitHub</button>
+        <span class="muted small">Sponsor links will be published there when ready.</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="modalScrim" class="scrim modal-scrim" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="panel-head"><h2 id="modalTitle">Confirm</h2>
+      <button id="modalClose" class="icon-btn" aria-label="Close confirmation dialog">✕</button></div>
+    <p id="modalBody" class="modal-body"></p>
+    <div class="row-gap end wrap">
+      <button class="btn ghost" id="modalCancel">Cancel</button>
+      <button class="btn primary" id="modalConfirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
