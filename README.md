@@ -34,7 +34,7 @@ hardware exposes it, and power-profile switching.
   profile, drivers, and confirmed switching with read-back verification.
 - **Tips** view with factual battery-care guidance, a complete in-app
   guide (also `GUIDE.md`), settings, and an honest Pro placeholder —
-  nothing is paywalled in 1.0.0 and no checkout exists yet.
+  nothing is paywalled in 1.0.1 and no checkout exists yet.
 
 ## Safety and privacy
 
@@ -44,7 +44,7 @@ hardware exposes it, and power-profile switching.
   validated IPC, single-instance, and every child process is tracked and
   killed on quit — no zombie processes.
 - External tools (`upower`, `powerprofilesctl`, `pkexec`) run through
-  `execFile` argument arrays only, never a shell, with timeouts and
+  `spawn` argument arrays only, never a shell, with timeouts and
   output caps.
 - The only system changes are the confirmed charge-limit write and the
   confirmed power-profile switch, both previewed and verified.
@@ -58,9 +58,9 @@ verify it against `SHA256SUMS` before running:
 
 ```sh
 sha256sum -c SHA256SUMS
-chmod +x BatteryForge-1.0.0-linux-x86_64.AppImage
-./BatteryForge-1.0.0-linux-x86_64.AppImage
-# or: sudo apt install ./BatteryForge-1.0.0-linux-amd64.deb
+chmod +x BatteryForge-1.0.1-linux-x86_64.AppImage
+./BatteryForge-1.0.1-linux-x86_64.AppImage
+# or: sudo apt install ./BatteryForge-1.0.1-linux-amd64.deb
 ```
 
 Releases are **unsigned**; the checksums are the integrity check.
@@ -86,3 +86,18 @@ the numbers and the decision. Lessons from building and testing are in
 
 Proprietary A.R.J license — see `LICENSE`. Copyright (c) A.R.J.
 Official home: https://github.com/ARJ-CODEX
+
+## Download
+
+BatteryForge 1.0.1 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
+A.R.J at https://github.com/ARJ-CODEX/batteryforge/releases — download the
+`BatteryForge-1.0.1-linux-x86_64.AppImage` or `BatteryForge-1.0.1-linux-amd64.deb` asset
+and verify it against the release `SHA256SUMS` file before running.
+
+## Closing the app
+
+Closing the BatteryForge window always asks first: choose **Stay** to keep using
+the app, or **Exit** to close it. Stay is the safe default. If unsaved data
+or a running operation could be affected, the dialog says exactly what will
+happen before you decide, and cleanup runs only after you confirm Exit, so
+no helper processes or timers are left behind.

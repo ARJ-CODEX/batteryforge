@@ -76,3 +76,66 @@ states a desktop user hits, so they are designed, rendered, and tested
 as first-class paths (mock sysfs fixtures cover the laptop states),
 rather than treated as missing test infrastructure. Lesson: the
 “unavailable” state is a feature with its own UI copy and tests.
+
+## Back/close law (2026-12-17, 1.0.1)
+
+- Root window close previously exited silently. The main process now intercepts `close` (`preventDefault`), asks the renderer for unsaved/running state via `window.__arjCloseState()`, merges main-process state, and shows a native Stay/Exit dialog with Stay as default/cancel. At-risk state for BatteryForge: alert, charge-limit, or settings form changes you have not saved or applied.
+- Cleanup (child processes, timers, auto-revert/restore where applicable) runs only after Exit is confirmed; a second close attempt while the dialog is open is ignored, and a renderer that does not answer within 1.5 s still gets the plain Stay/Exit prompt.
+- Lesson: never let `before-quit` cleanup double as the exit prompt — by then the window is already gone and the user had no choice. Prompt first, clean up second.
+
+## Similar-bugs audit (2026-12-17, GameBoostForge MiniMax patterns)
+
+- Spawn wrapper: the `execFile` callback only fires when the stdio pipes
+  close, so a grandchild inheriting the pipes could hang upower /
+  powerprofilesctl / pkexec calls after the tool exited, and quit only
+  sent SIGTERM to direct children. Fix: `spawn` detached in its own
+  process group, settle on `exit` with a short drain grace, terminate
+  the whole group (SIGTERM, SIGKILL, hard settle) on timeout, SIGKILL
+  the group on quit, and reap leftover group members on exit. Real
+  grandchild-pipe, stubborn-timeout, kill-all, and stdin tests added.
+- CSP bars: charge/health/limit and battery-list bars used inline width
+  styles in markup, which `style-src 'self'` blocks, so every bar
+  rendered full width. Fix: `data-bar-pct` plus CSSOM width after
+  render; the CSP was not weakened. A computed-width check (31% bar)
+  was added to the UI smoke.
+- Path guard: the charge-limit check was lexical (`path.resolve` prefix)
+  only, so a symlinked battery directory or threshold file could
+  redirect reads and the (possibly pkexec) write outside the supply
+  root, e.g. into `/proc`. Fix: `realpath` containment for the supply
+  directory and for every attribute file, with the one legitimate
+  exception that real sysfs entries resolve under `/sys`. Symlink and
+  traversal tests added; the outside file is asserted unchanged.
+- Deferred history save: its timer was `unref()`'d and `before-quit`
+  cleared it without saving, silently dropping up to 1.5 s of history
+  when quit bypassed the close guard. Fix: no `unref()`, and
+  `before-quit` flushes synchronously. Atomic writes also moved to a
+  unique tmp name opened with `wx` so a planted symlink cannot
+  redirect them.
+- Checked and absent: no crash-recovery journal exists to overwrite
+  (charge-limit/profile changes are previewed, confirmed, and read back
+  in full for the single target); no auto-restore/revert timer; no
+  renderer-supplied export path (dialog-only, kind is an enum).
+
+- **Overflow audit 2026-12-17:** `#gaugeName` is a centred flex item sized to max-content, so a long battery model name extended past both viewport edges at 1024/1280px (invisible to a scrollWidth-only check); `.kv span` adapter names also lacked `overflow-wrap`. Fix: appended overflow guard to
+  `style.css` (`overflow-wrap:anywhere` on headings/card values/muted text/kv
+  labels, `word-break:normal` on card values, wrapping pills, `min-width:0`
+  / `min-width:min(220px,100%)` on flex/grid children, `max-width:100%` on
+  gauge name/media/controls). Regression: `tools/ui-smoke.js` now audits every
+  view at 800x600, 1024x768 and 1280x800 at default root font and root
+  font-size 22px with hostile long unbroken names/numbers in
+  `tools/ui-stub-preload.js`, asserting document scrollWidth, visible element
+  bounding boxes inside the viewport, text containers not overflowing
+  (ellipsis/scroll wrappers allowed), and big numbers/gauges inside their
+  cards; failures save screenshots to
+  `~/workspace/desktop-overflow-audit-2026-12-17-shots/<app>/`. Also: xvfb
+  `setSize` races (renderer briefly at innerWidth 0) caused false overflow
+  failures; the smoke now polls `innerWidth` before measuring.
+
+- **Permanent-test audit group D 2026-12-17:** power-supply entries were
+  capped at 32 before filtering, so a battery behind unrelated entries
+  could be sampled away silently; charge-limit and profile changes had no
+  shared claim; periodic refresh rebuilt the visible view under keyboard
+  focus. Fix: filter-before-cap + truncated/total (sysfs and upower),
+  shared claim, signature-guarded refresh with focus restore by id.
+  Read-back already existed. Regression: `tests/permanent-audit.test.mjs`.
+  Real battery/charge-limit/pkexec hardware paths untested.

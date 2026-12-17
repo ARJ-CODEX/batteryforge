@@ -88,11 +88,20 @@ function timeLine(b) {
   if (b.status === 'Full') return 'Fully charged';
   return 'Time estimate not available yet';
 }
+/* Bar widths are set through CSSOM, never inline style attributes:
+   the CSP is style-src 'self', which blocks inline width styles in markup
+   (the bar would render at full width), while CSSOM assignments apply. */
+function applyBarWidths() {
+  document.querySelectorAll('[data-bar-pct]').forEach(el => {
+    const pct = Math.max(0, Math.min(100, Number(el.dataset.barPct) || 0));
+    el.style.width = pct + '%';
+  });
+}
 function card(label, value, sub, red = false, barPct = null) {
   return `<div class="card"><div class="label">${esc(label)}</div>
     <div class="value${red ? ' red' : ''}">${esc(value)}</div>
     <div class="sub">${esc(sub || '')}</div>
-    ${barPct === null ? '' : `<div class="bar${red ? ' hot' : ''}"><i style="width:${Math.max(0, Math.min(100, barPct))}%"></i></div>`}
+    ${barPct === null ? '' : `<div class="bar${red ? ' hot' : ''}"><i data-bar-pct="${Math.max(0, Math.min(100, barPct))}"></i></div>`}
   </div>`;
 }
 
@@ -144,6 +153,7 @@ function renderOverview() {
     cards.push(card('AC power', online ? 'Online' : '—', online ? 'mains adapter connected' : 'no online adapter reported'));
   }
   $('#statCards').innerHTML = cards.join('');
+  applyBarWidths();
 
   const adapters = snap.adapters || [];
   $('#adapterSummary').innerHTML = adapters.length
@@ -163,6 +173,11 @@ function renderOverview() {
     `upower ${snap.upowerAvailable ? 'available' : 'not installed'} · ` +
     `history ${snap.historyCount}/${snap.historyMax} samples`;
   $('#sourceNote').textContent = snap.noBattery ? 'No battery on this system' : 'Source: sysfs' + (snap.upowerAvailable ? ' + upower' : '');
+  if (snap.entriesTruncated || snap.upowerTruncated) {
+    $('#sourceNote').textContent += ' · device list truncated' +
+      (snap.entriesTruncated ? ` (${snap.entriesTotal} power-supply entries)` : '') +
+      (snap.upowerTruncated ? ` (upower: ${snap.upowerTotal} batteries)` : '');
+  }
   $('#chartNote').textContent = snap.history && snap.history.length
     ? `${snap.history.length} samples this session view` : 'recording starts while the app runs';
 }
@@ -183,7 +198,7 @@ function renderBatteries() {
       <div class="panel-head"><h3>${esc(b.name)}${b.model ? ' · ' + esc(b.model) : ''}</h3>
         <span class="pill${b.percent !== null && b.percent <= settings.criticalThreshold && b.status === 'Discharging' ? ' red' : ''}">
           ${b.percent === null ? esc(b.status) : `${b.percent}% · ${esc(b.status)}`}</span></div>
-      ${b.percent === null ? '' : `<div class="bar${b.percent <= settings.lowThreshold && b.status === 'Discharging' ? ' hot' : ''}"><i style="width:${b.percent}%"></i></div>`}
+      ${b.percent === null ? '' : `<div class="bar${b.percent <= settings.lowThreshold && b.status === 'Discharging' ? ' hot' : ''}"><i data-bar-pct="${Math.max(0, Math.min(100, b.percent))}"></i></div>`}
       <div class="kv">
         ${kv('Present', b.present ? 'Yes' : 'No')}
         ${kv('Capacity level', b.capacityLevel)}
@@ -207,6 +222,7 @@ function renderBatteries() {
         ${kv('Source', b.source)}
       </div>
     </article>`).join('');
+  applyBarWidths();
 }
 
 function drawChart(canvas, rows) {
@@ -347,16 +363,33 @@ function applySettingsToForms() {
   document.body.classList.toggle('reduced-motion', settings.reducedMotion);
 }
 
+let lastSnapSignature = '';
 async function refresh() {
   try {
     snap = await window.batteryForge.snapshot();
     if (snap.settings) { settings = snap.settings; }
+    // Focus preservation: signature-guard the rerender. An unchanged
+    // snapshot (ignoring its timestamp) must not rebuild buttons/selects
+    // under keyboard focus on every refresh tick; when data did change,
+    // restore focus to the same control id after rendering.
+    const { at, ...rest } = snap;
+    const signature = currentView + '|' + JSON.stringify(rest);
+    if (signature === lastSnapSignature) return;
+    lastSnapSignature = signature;
+    const ae = document.activeElement;
+    const focusId = ae && ae !== document.body && ae.id ? ae.id : null;
+    const focusValue = focusId && 'value' in ae ? ae.value : null;
     // Render only the visible view; hidden views render on navigation.
-    // This keeps refresh cost flat and avoids clobbering form state in
-    // the Alerts view while the user is editing it.
     renderView(currentView);
     renderBanner(snap.alertEvents);
     drawCharts();
+    if (focusId) {
+      const el = document.getElementById(focusId);
+      if (el && document.activeElement !== el) {
+        if (focusValue !== null && 'value' in el && el.tagName === 'INPUT') el.value = focusValue;
+        el.focus();
+      }
+    }
   } catch (err) {
     $('#sysLine').textContent = `Could not read battery data: ${err.message || err}`;
   }
@@ -478,3 +511,26 @@ function init() {
   refresh().then(restartTimer);
 }
 document.addEventListener('DOMContentLoaded', init);
+
+/* Back/close law (2026-12-17): report unsaved/running state to the
+   main process, which asks Stay/Exit before the window closes. */
+window.__arjCloseState = () => {
+  const details = [];
+  if ($('#alertsEnabled').checked !== !!settings.alertsEnabled ||
+      Number($('#lowThreshold').value) !== Number(settings.lowThreshold) ||
+      Number($('#criticalThreshold').value) !== Number(settings.criticalThreshold) ||
+      Number($('#cooldownMin').value) !== Number(settings.cooldownMin))
+    details.push('Low-battery alert settings have not been saved.');
+  if (Number($('#optRefresh').value) !== Number(settings.refreshSec) ||
+      $('#optRecord').checked !== !!settings.recordHistory ||
+      $('#optAlerts').checked !== !!settings.alertsEnabled ||
+      $('#optMotion').checked !== !!settings.reducedMotion)
+    details.push('Settings changes have not been saved.');
+  if (lastPlan && lastPlan.canApply && !$('#limitApply').disabled)
+    details.push('A previewed charge-limit change has not been applied; exiting discards that preview.');
+  else if (Number($('#limitValue').value) !== 80)
+    details.push('The charge-limit form has an unapplied value that will be lost.');
+  if (!$('#modalScrim').hidden)
+    details.push('A confirmation is open; exiting cancels it and changes nothing.');
+  return { dirty: details.length > 0, running: false, detail: details.join(' ') };
+};

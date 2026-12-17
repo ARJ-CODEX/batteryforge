@@ -91,7 +91,11 @@ charge-limit write and the confirmed power-profile switch.
 
 ## Platform notes
 
-BatteryForge 1.0.0 is a Linux x64 app for Ubuntu-style desktops, shipped
+BatteryForge 1.0.1 is a Linux x64 app for Ubuntu-style desktops, shipped
 as an unsigned AppImage and `.deb`. Verify downloads against
 `SHA256SUMS`. `upower` and `powerprofilesctl` are optional system tools;
 BatteryForge works without them and says what is missing.
+
+## Closing the app
+
+Closing BatteryForge always asks first: choose Stay to keep using the app, or Exit to close it. If something could be lost or interrupted — for example alert, charge-limit, or settings form changes you have not saved or applied — the dialog says exactly what will happen before you decide. Stay is the safe default. Cleanup runs only after you confirm Exit, so no helper processes, timers, or half-finished operations are left behind. Moving between views inside the app stays immediate unless unsaved data or a running operation would be affected.

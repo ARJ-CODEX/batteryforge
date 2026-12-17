@@ -383,7 +383,7 @@ function historyToCsv(list) {
 function historyToJson(list, exportedAt = Date.now()) {
   const rows = (Array.isArray(list) ? list : []).map(validateSample).filter(Boolean);
   return {
-    app: 'BatteryForge', version: '1.0.0', owner: 'A.R.J',
+    app: 'BatteryForge', version: '1.0.1', owner: 'A.R.J',
     exportedAt: new Date(exportedAt).toISOString(),
     stats: historyStats(rows), samples: rows,
   };
@@ -424,7 +424,7 @@ function sanitizeBatteryForExport(b) {
 }
 function buildReport(snapshot, history) {
   return {
-    app: 'BatteryForge', version: '1.0.0', owner: 'A.R.J',
+    app: 'BatteryForge', version: '1.0.1', owner: 'A.R.J',
     generatedAt: new Date(snapshot && snapshot.at ? snapshot.at : Date.now()).toISOString(),
     batteries: ((snapshot && snapshot.batteries) || []).map(sanitizeBatteryForExport),
     adapters: (snapshot && snapshot.adapters) || [],

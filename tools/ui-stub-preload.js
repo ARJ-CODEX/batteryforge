@@ -3,6 +3,7 @@
    history, profiles, and a no-battery mode toggled by the smoke script. */
 const { contextBridge } = require('electron');
 
+const LONG = 'X'.repeat(90); // overflow-audit hostile unbroken token
 let settings = { refreshSec: 5, lowThreshold: 20, criticalThreshold: 10,
   cooldownMin: 30, alertsEnabled: true, recordHistory: true, reducedMotion: false };
 let noBattery = false;
@@ -17,12 +18,12 @@ for (let i = 0; i < 60; i++) {
 const battery = {
   name: 'BAT0', type: 'Battery', present: true, status: 'Discharging', percent: 31,
   capacityLevel: 'Normal', health: 'Good', healthPercent: 85.7, cycleCount: 214,
-  voltageV: 11.48, voltageMinDesignV: 10.8, currentA: 1.24, powerW: -14.2,
-  energyNowWh: 14.88, energyFullWh: 48, energyDesignWh: 56,
+  voltageV: 123.456, voltageMinDesignV: 10.8, currentA: 123.456, powerW: -1234.5,
+  energyNowWh: 12345.67, energyFullWh: 48, energyDesignWh: 34567.89,
   chargeNowAh: null, chargeFullAh: null, chargeDesignAh: null,
   timeToEmptySec: 3780, timeToFullSec: null, temperatureC: 31.2,
-  manufacturer: 'A.R.J Cells', model: '<script>alert(1)</script>',
-  technology: 'Li-ion', serial: 'STUB-SERIAL',
+  manufacturer: 'A.R.J Cells ' + LONG, model: '<script>alert(1)</script> ' + LONG,
+  technology: 'Li-ion-' + LONG, serial: 'STUB-SERIAL-' + LONG,
   chargeLimitStart: 75, chargeLimitEnd: 80,
   chargeLimitFile: 'charge_control_end_threshold', source: 'sysfs + upower',
 };
@@ -30,10 +31,10 @@ function snapshot() {
   return {
     at: Date.now(),
     batteries: noBattery ? [] : [{ ...battery, chargeLimitEnd: limit }],
-    adapters: [{ name: 'AC', type: 'Mains', online: false, manufacturer: null, model: null }],
+    adapters: [{ name: 'AC-' + LONG, type: 'Mains', online: false, manufacturer: LONG, model: LONG }],
     noBattery, rootAvailable: true, upowerAvailable: true,
     powerProfiles: { available: true, active: activeProfile, profiles: [
-      { name: 'performance', driver: 'platform-profile', degraded: null },
+      { name: 'performance', driver: 'platform-profile-' + LONG, degraded: LONG },
       { name: 'balanced', driver: 'platform-profile', degraded: null },
       { name: 'power-saver', driver: 'platform-profile', degraded: null },
     ] },
@@ -43,7 +44,7 @@ function snapshot() {
       avgPercent: 60.5, avgDischargeW: 14.2, firstAt: history[0]?.t || null,
       lastAt: history[history.length - 1]?.t || null, chargeSamples: 0,
       dischargeSamples: history.length },
-    historyCount: history.length, historyMax: 5000,
+    historyCount: history.length, historyMax: 1234567,
   };
 }
 contextBridge.exposeInMainWorld('batteryForge', {

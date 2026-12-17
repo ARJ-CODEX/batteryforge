@@ -1,3 +1,18 @@
+# BatteryForge 1.0.1 — Release Notes
+
+Release date: December 17, 2026
+Owner and author: A.R.J
+
+Back/close law update: closing the window now asks Stay/Exit first (Stay is the default), with stronger wording naming anything unsaved or still running (alert, charge-limit, or settings form changes you have not saved or applied). Cleanup runs only after Exit is confirmed, so no zombie or orphaned processes are left behind. Internal navigation stays immediate unless unsaved data or a running operation would be affected.
+
+Hardening in this build: helper commands now run in their own process group and are terminated as a group on timeout or exit; charge and health bars now render at their true width under the strict content security policy; battery paths are verified after symlink resolution so a charge-limit write can never be redirected outside the power-supply directory; pending history is flushed on quit instead of being dropped.
+
+Permanent-test audit: a battery can no longer be sampled away behind unrelated power-supply entries, charge-limit/profile changes run one at a time, truncated device lists are reported, and refresh preserves keyboard focus.
+
+Assets: `BatteryForge-1.0.1-linux-x86_64.AppImage`, `BatteryForge-1.0.1-linux-amd64.deb`, and `SHA256SUMS`. Builds are **unsigned**; verify the checksums before running. Existing settings and user data are preserved.
+
+---
+
 # BatteryForge 1.0.0 — Release Notes
 
 Owner: A.R.J. First release of BatteryForge, a Linux battery monitor.
