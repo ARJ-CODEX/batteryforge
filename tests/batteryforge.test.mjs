@@ -48,7 +48,7 @@ test('charging: positive power and time until full', () => {
   assert.equal(b.timeToFullSec, 3600); // 24 Wh left at 24 W
 });
 
-test('percent falls back to energy then charge ratios; clamps hostile values', () => {
+test('percent falls back to energy then charge ratios; hostile values not reported', () => {
   const noCap = { ...FULL_BATTERY }; delete noCap.capacity;
   assert.equal(core.parseSysfsBattery('BAT0', noCap).percent, 72);
   const chargeOnly = { type: 'Battery', status: 'Full', charge_now: '4000000',
@@ -56,8 +56,9 @@ test('percent falls back to energy then charge ratios; clamps hostile values', (
   const b = core.parseSysfsBattery('BAT1', chargeOnly);
   assert.equal(b.percent, 80);
   assert.equal(b.healthPercent, 80);
-  assert.equal(core.parseSysfsBattery('BAT0', { capacity: '9999' }).percent, 100);
-  assert.equal(core.parseSysfsBattery('BAT0', { capacity: '-40' }).percent, 0);
+  // Out-of-range capacity is garbage, never a fake 100% full / 0% critical.
+  assert.equal(core.parseSysfsBattery('BAT0', { capacity: '9999' }).percent, null);
+  assert.equal(core.parseSysfsBattery('BAT0', { capacity: '-40' }).percent, null);
   assert.equal(core.parseSysfsBattery('BAT0', { capacity: 'garbage' }).percent, null);
   assert.equal(core.parseSysfsBattery('BAT0', {}).status, 'Unknown');
 });
@@ -124,7 +125,9 @@ test('powerprofilesctl list parsing', () => {
 test('settings validation clamps and orders thresholds', () => {
   assert.deepEqual(core.validateSettings(null), {
     refreshSec: 5, lowThreshold: 20, criticalThreshold: 10, cooldownMin: 30,
-    alertsEnabled: true, recordHistory: true, reducedMotion: false,
+    alertsEnabled: true, fullAlertEnabled: false, fullThreshold: 90,
+    tempAlertEnabled: true, tempThresholdC: 50,
+    recordHistory: true, reducedMotion: false,
   });
   const s = core.validateSettings({ lowThreshold: 10, criticalThreshold: 30, cooldownMin: 9999, refreshSec: 7 });
   assert.equal(s.lowThreshold, 10);

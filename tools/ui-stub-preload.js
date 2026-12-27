@@ -1,11 +1,12 @@
 'use strict';
-/* BatteryForge UI smoke stub by A.R.J. Seeds a hostile-named battery,
+/* BatteryForge UI smoke stub. Seeds a hostile-named battery,
    history, profiles, and a no-battery mode toggled by the smoke script. */
 const { contextBridge } = require('electron');
 
 const LONG = 'X'.repeat(90); // overflow-audit hostile unbroken token
 let settings = { refreshSec: 5, lowThreshold: 20, criticalThreshold: 10,
-  cooldownMin: 30, alertsEnabled: true, recordHistory: true, reducedMotion: false };
+  cooldownMin: 30, alertsEnabled: true, fullAlertEnabled: false, fullThreshold: 90,
+  tempAlertEnabled: true, tempThresholdC: 50, recordHistory: true, reducedMotion: false };
 let noBattery = false;
 let activeProfile = 'balanced';
 let limit = 80;
@@ -40,6 +41,12 @@ function snapshot() {
     ] },
     chargeLimitSupported: !noBattery,
     alertEvents: [], settings, history,
+    insights: noBattery ? {} : { BAT0: { battery: 'BAT0', wearPercent: 14.3,
+      healthGrade: 'Good', dischargeRatePctPerHour: 59, chargeRatePctPerHour: null,
+      projectedPercentIn1h: 0, runtimeEstimateSec: 3780,
+      equivalentCyclesRecorded: 0.59, deepestPercentRecorded: 31,
+      dischargeSessionsRecorded: 1, timeBelowLowSecApprox: 0,
+      healthDeltaPoints: null, samplesUsed: history.length } },
     historyStats: { count: history.length, minPercent: 31, maxPercent: 90,
       avgPercent: 60.5, avgDischargeW: 14.2, firstAt: history[0]?.t || null,
       lastAt: history[history.length - 1]?.t || null, chargeSamples: 0,
@@ -63,5 +70,6 @@ contextBridge.exposeInMainWorld('batteryForge', {
   historyClear: async () => { history = []; return { ok: true }; },
   exportData: async kind => ({ ok: true, filePath: `/tmp/batteryforge-stub.${kind}` }),
   openGithub: async () => {},
+  openLink: async () => ({ ok: true }),
   __setNoBattery: async v => { noBattery = !!v; },
 });

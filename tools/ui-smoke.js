@@ -1,5 +1,5 @@
 'use strict';
-/* BatteryForge UI smoke by A.R.J: every view at desktop/tablet/phone sizes
+/* BatteryForge UI smoke: every view at desktop/tablet/phone sizes
    with hostile seeded data, overflow (incl. large font), navigation with
    Back/Close, charge-limit preview+confirm, profile switch confirm,
    no-battery mode, reduced motion, and animation frame budget.
@@ -160,6 +160,56 @@ app.whenReady().then(async () => {
     }
     await js(`document.documentElement.style.fontSize = ''`);
   }
+  // 1.0.4: insights, history range, A.R.J links one visible set, footer
+  // overlaps nothing (scroll end clears it), invalid alert settings refused.
+  await js(`document.querySelector('[data-view="overview"]').click()`);
+  await sleep(300);
+  // B1 regression: Overview export feedback must be visible on Overview.
+  await js(`document.querySelector('#exportJson').click()`);
+  await sleep(300);
+  check('overview export feedback visible on Overview', await js(`(() => {
+    const m = document.querySelector('#overviewExportMsg');
+    return m && m.offsetParent !== null &&
+      m.textContent.includes('Exported to /tmp/batteryforge-stub.json');
+  })()`));
+  check('insights render wear and rate', await js(
+    `document.querySelector('#insightCards').innerText.includes('14.3%') &&
+     document.querySelector('#insightCards').innerText.includes('59%/h')`));
+  check('footer link set visible, drawer set hidden', await js(`(() => {
+    const f = document.querySelector('.arj-footer');
+    const d = document.querySelector('#drawer .arj-links');
+    return getComputedStyle(f).visibility === 'visible' &&
+      f.querySelectorAll('a').length === 3 && d.offsetParent === null &&
+      f.innerText.includes('© A.R.J');
+  })()`));
+  await js(`document.querySelector('#hamburger').click()`);
+  await sleep(250);
+  check('drawer open hides footer (one visible set)', await js(
+    `getComputedStyle(document.querySelector('.arj-footer')).visibility === 'hidden' &&
+     document.querySelector('#drawer .arj-links').offsetParent !== null`));
+  await js(`document.querySelector('#drawerClose').click()`);
+  await sleep(200);
+  check('scroll end clears fixed footer', await js(`(() => {
+    window.scrollTo(0, document.body.scrollHeight);
+    const f = document.querySelector('.arj-footer').getBoundingClientRect();
+    const last = document.querySelector('#sysLine').getBoundingClientRect();
+    return last.bottom <= f.top + 1;
+  })()`));
+  await js(`window.scrollTo(0,0); document.querySelector('[data-view="history"]').click()`);
+  await sleep(300);
+  check('history range filter narrows view', await js(`(() => {
+    const sel = document.querySelector('#historyRange');
+    sel.value = '3600'; sel.dispatchEvent(new Event('change'));
+    return document.querySelector('#historyRangeNote').textContent.includes('Showing');
+  })()`));
+  await js(`document.querySelector('[data-view="alerts"]').click()`);
+  await sleep(300);
+  check('invalid alert setting refused openly', await js(`(() => {
+    document.querySelector('#lowThreshold').value = '';
+    document.querySelector('#saveAlerts').click();
+    return document.querySelector('#alertsMsg').textContent.includes('Nothing was saved');
+  })()`));
+
   win.setSize(1180, 860); await sleep(250);
 
   // Batteries detail.

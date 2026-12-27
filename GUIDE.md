@@ -20,25 +20,43 @@ them. When `upower` is installed, its data fills gaps; sysfs values win
 where both exist. Fields the hardware does not expose are shown as
 “not reported” rather than guessed.
 
+## Battery insights
+
+The Overview insights panel is free and computed locally: wear percent
+(100 minus health) with a health grade, recorded discharge and charge
+rates in percent per hour, the projected charge in one hour at the
+recorded discharge rate, a runtime estimate at recorded average watts,
+equivalent cycles recorded, and the deepest charge recorded. Rates need
+at least 10 minutes and 2 percentage points of recorded movement, so a
+single 1% step cannot fake a precise rate. Anything the hardware does not
+report, or history has not recorded yet, shows as “—”.
+
 ## History and export
 
 While BatteryForge runs, it records a sample at most every 5 seconds per
 battery (time, percent, status, watts, volts, health) into a bounded
 local history of at most 5,000 samples; the oldest samples are dropped
 first. The History view charts percent and power, summarises
-min/max/average, and exports CSV or JSON. Exports are generated in the
-main process and never include serial numbers. Clear history asks for
-confirmation first.
+min/max/average, and exports CSV or JSON. A range filter (last hour, 6
+hours, day, or week) narrows the chart, table, and statistics in the view;
+exports always use the full recorded history, and JSON/report exports
+include the insights summary. Exports are generated in the main process and never include
+serial numbers. Clear history asks for confirmation first.
 
-## Low-battery alerts
+## Alerts
 
 Set a low threshold (default 20%) and a critical threshold (default 10%)
-in Alerts & Limits or Settings. While discharging at or below a
+in Alerts & Limits (Settings can enable or disable alerts). While discharging at or below a
 threshold, BatteryForge shows an in-app banner and a desktop
 notification, then stays quiet for the cooldown (default 30 minutes)
 unless the level gets worse. Alerts re-arm after charge recovers past
 the low threshold plus 2 points, or when charging starts, so a flickering
-percentage cannot spam you.
+percentage cannot spam you. Two more free alerts share the same cooldown
+and re-arm discipline: an opt-in charged reminder at your chosen percent
+(default 90%, re-arms 2 points below it or when discharging starts), and
+a high-temperature warning (default 50 °C, only when the hardware reports
+temperature, re-arms 3 °C below the limit). Invalid alert settings are
+refused with an explanation rather than silently changed.
 
 ## Charge limit
 
@@ -72,7 +90,9 @@ diagnosis of your specific battery.
 
 BatteryForge is fully offline: the renderer has a Content-Security-Policy
 with `connect-src 'none'`, and nothing is uploaded. Settings and history
-live in your user data directory with owner-only permissions. The serial
+live in your user data directory with owner-only permissions; saves are
+verified by reading back, and a corrupt data file is preserved aside
+instead of being overwritten. The serial
 number, when shown, stays on screen and is excluded from every export.
 The only system changes BatteryForge can make are the confirmed
 charge-limit write and the confirmed power-profile switch.
@@ -91,7 +111,7 @@ charge-limit write and the confirmed power-profile switch.
 
 ## Platform notes
 
-BatteryForge 1.0.1 is a Linux x64 app for Ubuntu-style desktops, shipped
+BatteryForge 1.0.4 is a Linux x64 app for Ubuntu-style desktops, shipped
 as an unsigned AppImage and `.deb`. Verify downloads against
 `SHA256SUMS`. `upower` and `powerprofilesctl` are optional system tools;
 BatteryForge works without them and says what is missing.

@@ -1,5 +1,5 @@
 'use strict';
-/* BatteryForge engine by A.R.J. Reads /sys/class/power_supply, optionally
+/* BatteryForge engine. Reads /sys/class/power_supply, optionally
    upower and powerprofilesctl via spawn argument arrays (never a shell).
    Charge-limit and profile changes are preview-first, confirm-gated, and
    fail closed. Every child process is tracked and killed on quit. */
@@ -7,6 +7,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { spawn } = require('child_process');
+const { StringDecoder } = require('string_decoder');
 const core = require('./core');
 
 const DEFAULT_ROOT = '/sys/class/power_supply';
@@ -20,6 +21,30 @@ const SYSFS_FILES = [
   'charge_control_start_threshold', 'charge_control_end_threshold',
   'charge_start_threshold', 'charge_stop_threshold', 'online',
 ];
+
+/* System helpers (upower, powerprofilesctl, pkexec) are resolved only
+   from fixed system directories and only when root-owned and not
+   group/world-writable. Resolving pkexec through the inherited PATH
+   would let a planted ~/bin/pkexec phish the administrator password,
+   and AppImage LD_LIBRARY_PATH / LD_PRELOAD must never leak into
+   system tools. */
+const SYSTEM_DIRS = ['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin'];
+const FIXED_PATH = SYSTEM_DIRS.join(':');
+function isTrustedBinary(candidate) {
+  try {
+    const st = fs.statSync(candidate); // follows symlinks to the real file
+    return st.isFile() && st.uid === 0 && (st.mode & 0o022) === 0 &&
+      (st.mode & 0o111) !== 0;
+  } catch { return false; }
+}
+function helperEnv() {
+  const env = { PATH: FIXED_PATH, LC_ALL: 'C' };
+  for (const key of ['HOME', 'USER', 'LOGNAME', 'XDG_RUNTIME_DIR',
+    'DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  return env;
+}
 
 const children = new Set();
 let mutating = false; // main-process single-active-job claim (charge limit + profile)
@@ -49,6 +74,12 @@ function realRunner(file, args, opts = {}) {
     let child = null;
     let stdout = '';
     let stderr = '';
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    // StringDecoder: per-chunk Buffer coercion corrupts multi-byte
+    // UTF-8 split across pipe chunks into U+FFFD.
+    const outDecoder = new StringDecoder('utf8');
+    const errDecoder = new StringDecoder('utf8');
     let done = false;
     let timedOut = false;
     let overflow = false;
@@ -64,6 +95,8 @@ function realRunner(file, args, opts = {}) {
         try { child.stderr.destroy(); } catch { /* gone */ }
         try { if (child.stdin) child.stdin.destroy(); } catch { /* gone */ }
       }
+      stdout += outDecoder.end();
+      stderr += errDecoder.end();
       resolve({
         ok: code === 0 && !timedOut && !overflow && !error,
         code,
@@ -85,6 +118,8 @@ function realRunner(file, args, opts = {}) {
         shell: false,
         detached: true,
         windowsHide: true,
+        cwd: '/',
+        env: helperEnv(),
       });
     } catch (err) {
       finish(1, err && err.message || err);
@@ -92,14 +127,17 @@ function realRunner(file, args, opts = {}) {
     }
     children.add(child);
     timer = setTimeout(() => { timedOut = true; terminate(); }, timeoutMs);
+    const CAP = 256 * 1024;
     child.stdout.on('data', d => {
-      if (stdout.length < 256 * 1024) stdout += d;
-      if (stdout.length > 256 * 1024) {
-        stdout = stdout.slice(0, 256 * 1024);
-        if (!overflow) { overflow = true; terminate(); }
-      }
+      stdoutBytes += d.length;
+      if (stdoutBytes <= CAP) stdout += outDecoder.write(d);
+      else if (!overflow) { overflow = true; terminate(); }
     });
-    child.stderr.on('data', d => { if (stderr.length < 256 * 1024) stderr += d; });
+    child.stderr.on('data', d => {
+      stderrBytes += d.length;
+      if (stderrBytes <= CAP) stderr += errDecoder.write(d);
+      else if (!overflow) { overflow = true; terminate(); }
+    });
     child.on('error', err => finish(1, err && err.message || err));
     child.on('exit', code => {
       killGroup(child, 'SIGKILL'); // leader gone: reap pipe-holding grandchildren
@@ -113,14 +151,11 @@ function realRunner(file, args, opts = {}) {
   });
 }
 
-function findBinary(name, envPath = process.env.PATH || '') {
+function findBinary(name) {
   if (!/^[A-Za-z0-9_.-]+$/.test(name)) return null;
-  for (const dir of envPath.split(':').filter(Boolean).slice(0, 64)) {
+  for (const dir of SYSTEM_DIRS) {
     const candidate = path.join(dir, name);
-    try {
-      fs.accessSync(candidate, fs.constants.X_OK);
-      if (fs.statSync(candidate).isFile()) return candidate;
-    } catch { /* keep looking */ }
+    if (isTrustedBinary(candidate)) return candidate;
   }
   return null;
 }
@@ -160,6 +195,23 @@ async function resolveSupplyFile(realDir, name) {
   } catch { return null; }
 }
 
+/* Bounded attribute read: at most 512 bytes, with a timeout so a hung
+   firmware attribute cannot stall every refresh forever. */
+async function readSmallFile(file) {
+  const st = await fsp.stat(file);
+  if (!st.isFile()) throw new Error('not a regular file');
+  const read = (async () => {
+    const handle = await fsp.open(file, 'r');
+    try {
+      const buf = Buffer.alloc(512);
+      const { bytesRead } = await handle.read(buf, 0, 512, 0);
+      return buf.toString('utf8', 0, bytesRead);
+    } finally { await handle.close().catch(() => {}); }
+  })();
+  return Promise.race([read,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('read timeout')), 1500))]);
+}
+
 async function readSupplyDir(dir) {
   const files = {};
   let realDir = null;
@@ -168,7 +220,7 @@ async function readSupplyDir(dir) {
     try {
       const realFile = await resolveSupplyFile(realDir, name);
       if (!realFile) continue; // symlinked outside the supply dir: skip
-      const raw = await fsp.readFile(realFile, 'utf8');
+      const raw = await readSmallFile(realFile);
       files[name] = raw.slice(0, 256).trim();
     } catch { /* attribute not exposed by this hardware */ }
   }
@@ -209,17 +261,25 @@ async function readPowerSupply(root = DEFAULT_ROOT) {
 
 async function upowerBatteries(runner, binary) {
   const list = await runner(binary, ['-e'], { timeoutMs: 6000 });
-  if (!list.ok) return [];
+  // A failed upower must not be reported as "available, no batteries".
+  if (!list.ok) return { list: [], ok: false, truncated: false, total: 0, failed: 0 };
   const allPaths = list.stdout.split('\n').map(s => s.trim())
     .filter(s => /^\/org\/freedesktop\/UPower\/devices\/[A-Za-z0-9_]+$/.test(s) && /battery/i.test(s));
   const paths = allPaths.slice(0, 8);
-  const out = [];
-  for (const p of paths) {
-    const info = await runner(binary, ['-i', p], { timeoutMs: 6000 });
-    if (info.ok) out.push(core.parseUpower(info.stdout));
+  const out = new Array(paths.length).fill(null);
+  let failed = 0;
+  let next = 0;
+  async function worker() {
+    while (next < paths.length) {
+      const i = next++;
+      const info = await runner(binary, ['-i', paths[i]], { timeoutMs: 6000 });
+      if (info.ok) out[i] = core.parseUpower(info.stdout);
+      else failed++;
+    }
   }
-  out.truncated = allPaths.length > 8; out.total = allPaths.length;
-  return out;
+  await Promise.all(Array.from({ length: Math.min(4, paths.length) }, worker));
+  return { list: out.filter(Boolean), ok: true,
+    truncated: allPaths.length > 8, total: allPaths.length, failed };
 }
 
 async function powerProfiles(runner, binary) {
@@ -236,7 +296,19 @@ async function powerProfiles(runner, binary) {
   return { available: parsed.profiles.length > 0, ...parsed };
 }
 
-async function snapshot(opts = {}) {
+let defaultSnapshotInFlight = null;
+function snapshot(opts = {}) {
+  // Coalesce overlapping default snapshots: the renderer refresh timer
+  // must not stack upower/powerprofilesctl process trees when a helper
+  // is slow. Injected-opts calls (tests) always run directly.
+  if (opts.root || opts.runner || opts.findBinary) return snapshotInner(opts);
+  if (!defaultSnapshotInFlight) {
+    defaultSnapshotInFlight = snapshotInner(opts)
+      .finally(() => { defaultSnapshotInFlight = null; });
+  }
+  return defaultSnapshotInFlight;
+}
+async function snapshotInner(opts = {}) {
   const root = opts.root || DEFAULT_ROOT;
   const runner = opts.runner || realRunner;
   const find = opts.findBinary || findBinary;
@@ -244,10 +316,15 @@ async function snapshot(opts = {}) {
   let batteries = supply.batteries;
   const upowerBin = find('upower');
   let upowerAvailable = false, upowerTruncated = false, upowerTotal = 0;
+  let upowerError = false, upowerFailed = 0;
   if (upowerBin) {
-    const ups = await upowerBatteries(runner, upowerBin);
-    upowerTruncated = ups.truncated === true; upowerTotal = ups.total || ups.length;
-    upowerAvailable = true;
+    const upsResult = await upowerBatteries(runner, upowerBin);
+    const ups = upsResult.list;
+    upowerTruncated = upsResult.truncated === true;
+    upowerTotal = upsResult.total || ups.length;
+    upowerAvailable = upsResult.ok === true;
+    upowerError = !upsResult.ok;
+    upowerFailed = upsResult.failed || 0;
     batteries = batteries.map(b => {
       const match = ups.find(u => u.nativePath === b.name) ||
         (ups.length === 1 && batteries.length === 1 ? ups[0] : null);
@@ -264,14 +341,14 @@ async function snapshot(opts = {}) {
     at: Date.now(),
     batteries,
     adapters: supply.adapters,
-    noBattery: batteries.length === 0,
+    noBattery: !batteries.some(b => b.present !== false),
     rootAvailable: supply.rootAvailable,
     upowerAvailable,
     powerProfiles: profiles,
     chargeLimitSupported: batteries.some(b => b.chargeLimitFile),
     entriesTruncated: supply.entriesTruncated === true,
     entriesTotal: supply.entriesTotal || 0,
-    upowerTruncated, upowerTotal,
+    upowerTruncated, upowerTotal, upowerError, upowerFailed,
   };
 }
 
@@ -296,9 +373,19 @@ async function chargeLimitPlan(input, opts = {}) {
   if ((files.type || '').toLowerCase() !== 'battery') {
     return { ok: false, canApply: false, error: `${v.battery} is not a battery on this system.` };
   }
-  const fileName = files.charge_control_end_threshold !== undefined
+  if (String(files.present).trim() === '0') {
+    return { ok: true, canApply: false, battery: v.battery, value: v.value,
+      current: null, method: 'unavailable',
+      preview: `${v.battery} is reported as not present, so its charge limit cannot be changed. Insert the battery and preview again.` };
+  }
+  // A threshold file with a garbage/out-of-range value is not a usable
+  // control (core.chargeLimitFile agrees): refuse instead of planning a
+  // privileged write over a file we cannot even read back meaningfully.
+  const usable = k => { const v = core.intOrNull(files[k]);
+    return v !== null && v >= 0 && v <= 100; };
+  const fileName = usable('charge_control_end_threshold')
     ? 'charge_control_end_threshold'
-    : (files.charge_stop_threshold !== undefined ? 'charge_stop_threshold' : null);
+    : (usable('charge_stop_threshold') ? 'charge_stop_threshold' : null);
   if (!fileName) {
     return { ok: true, canApply: false, battery: v.battery, value: v.value,
       current: null, method: 'unavailable',
@@ -311,13 +398,18 @@ async function chargeLimitPlan(input, opts = {}) {
   if (!target) {
     return { ok: false, canApply: false, error: 'Charge-limit path escapes the power-supply directory.' };
   }
+  try {
+    if (!(await fsp.stat(target)).isFile()) throw new Error('not regular');
+  } catch {
+    return { ok: false, canApply: false, error: 'Charge-limit path is not a regular file; refusing to write to it.' };
+  }
   const current = core.intOrNull(files[fileName]);
   let writable = false;
   try { await fsp.access(target, fs.constants.W_OK); writable = true; } catch { writable = false; }
   const isRealSysfs = path.resolve(root) === path.resolve(DEFAULT_ROOT);
   let method = 'unavailable';
   if (writable) method = 'direct';
-  else if (isRealSysfs && find('pkexec') && fs.existsSync('/usr/bin/tee')) method = 'pkexec';
+  else if (isRealSysfs && find('pkexec') && isTrustedBinary('/usr/bin/tee')) method = 'pkexec';
   const canApply = method !== 'unavailable';
   const preview = canApply
     ? `Write ${v.value} to ${target} (currently ${current === null ? 'unknown' : current}). ` +
@@ -348,6 +440,11 @@ async function applyChargeLimitInner(input, opts = {}) {
   }
   if (plan.method === 'direct') {
     try {
+      // Re-check immediately before writing: a target swapped for a FIFO
+      // or device after planning must not hang or redirect the write.
+      if (!(await fsp.stat(plan.target)).isFile()) {
+        return { ok: false, error: 'Charge-limit path is not a regular file; nothing was changed.' };
+      }
       await fsp.writeFile(plan.target, `${plan.value}\n`, 'utf8');
     } catch (err) {
       return { ok: false, error: `Writing the charge limit failed: ${String(err.message || err).slice(0, 200)}` };
@@ -368,7 +465,7 @@ async function applyChargeLimitInner(input, opts = {}) {
   }
   // Verify by re-reading; report honestly if firmware clamped the value.
   let after = null;
-  try { after = core.intOrNull(await fsp.readFile(plan.target, 'utf8')); } catch { after = null; }
+  try { after = core.intOrNull(await readSmallFile(plan.target)); } catch { after = null; }
   return { ok: after === plan.value, battery: plan.battery, value: plan.value,
     current: after, method: plan.method,
     error: after === plan.value ? null
@@ -401,8 +498,9 @@ async function setPowerProfileInner(input, opts = {}) {
 }
 
 module.exports = {
-  DEFAULT_ROOT, SYSFS_FILES, snapshot, readPowerSupply, readSupplyDir,
+  DEFAULT_ROOT, SYSFS_FILES, SYSTEM_DIRS, snapshot, readPowerSupply, readSupplyDir,
   chargeLimitPlan, applyChargeLimit, setPowerProfile,
-  findBinary, realRunner, killAllChildren, activeChildren,
+  findBinary, isTrustedBinary, helperEnv, realRunner, killAllChildren, activeChildren,
+  isMutating: () => mutating,
   resolveSupplyDir, resolveSupplyFile,
 };

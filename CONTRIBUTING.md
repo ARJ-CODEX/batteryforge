@@ -1,6 +1,6 @@
 # Contributing
 
-BatteryForge is proprietary software by A.R.J (see `LICENSE`). Bug
+BatteryForge is proprietary software (owner: A.R.J; see `LICENSE`). Bug
 reports with your laptop model, the contents of
 `/sys/class/power_supply/BAT*/` attribute names (not serial numbers),
 and the exact BatteryForge version are welcome through the official

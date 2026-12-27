@@ -1,3 +1,63 @@
+# BatteryForge 1.0.4 — Release Notes
+
+Release date: December 27, 2026
+Owner and author: A.R.J
+
+Export feedback fix: exporting CSV or JSON from the Overview now shows
+the result (exported path, cancellation, or failure) on the Overview
+itself instead of writing it to the hidden History view. JSON history
+exports now include the per-battery insights summary the guide
+describes, derived only from recorded samples; fields history does not
+record stay null instead of guessed. Serial numbers are still never
+exported.
+
+Assets: `BatteryForge-1.0.4-linux-x86_64.AppImage`, `BatteryForge-1.0.4-linux-amd64.deb`, and `SHA256SUMS`. Builds are **unsigned**; verify the checksums before running. Existing settings and user data are preserved.
+
+---
+
+# BatteryForge 1.0.3 — Release Notes
+
+Release date: December 27, 2026
+Owner and author: A.R.J
+
+Hardening release from an adversarial self-hunt: absent batteries no
+longer drive the gauge, alerts, or charge-limit control; zero/over-range
+health, stale time estimates, crafted history samples, and jump-faked
+insight rates show as not reported instead of invented numbers;
+non-regular files at sysfs, charge-limit, or data paths cannot hang the
+app; history saves are read-back verified, overlapping exports are
+refused, history range statistics use the full bounded history, and the
+fixed A.R.J footer clears content at every width.
+
+Assets: `BatteryForge-1.0.3-linux-x86_64.AppImage`, `BatteryForge-1.0.3-linux-amd64.deb`, and `SHA256SUMS`. Builds are **unsigned**; verify the checksums before running. Existing settings and user data are preserved.
+
+---
+
+# BatteryForge 1.0.2 — Release Notes
+
+Release date: December 27, 2026
+Owner and author: A.R.J
+
+Free battery insights on the Overview: wear percent and health grade,
+recorded discharge/charge rates, one-hour charge projection, runtime
+estimate at recorded average watts, equivalent cycles and deepest charge
+recorded — computed locally, with unreported or unrecorded values shown
+as “—” instead of guessed numbers. New opt-in charged reminder and
+high-temperature warning alerts with hysteresis re-arm and cooldown
+dedupe, a history range filter (exports still use the full history and
+now include insights), and A.R.J link icons in the menu and an attached
+fixed bottom bar above © A.R.J.
+
+Hardening in this build: out-of-range capacity is “not reported” instead
+of a fake 0% or 100%, garbage presence and comma-decimal helper values
+are rejected, crafted history cannot poison statistics, a garbage
+charge-threshold file is refused, and invalid alert settings are refused
+openly instead of silently clamped.
+
+Assets: `BatteryForge-1.0.2-linux-x86_64.AppImage`, `BatteryForge-1.0.2-linux-amd64.deb`, and `SHA256SUMS`. Builds are **unsigned**; verify the checksums before running. Existing settings and user data are preserved.
+
+---
+
 # BatteryForge 1.0.1 — Release Notes
 
 Release date: December 17, 2026

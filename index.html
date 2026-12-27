@@ -2,7 +2,7 @@
 <html lang="en-US">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BatteryForge</title>
 <link rel="stylesheet" href="style.css">
@@ -12,7 +12,7 @@
   <button id="hamburger" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="drawer">☰</button>
   <button id="backBtn" class="btn ghost small" aria-label="Go back to the previous view" disabled>← Back</button>
   <img src="icon-192.png" alt="" class="logo">
-  <div class="titles"><h1>BatteryForge</h1><p id="subtitle">Linux battery monitor by A.R.J</p></div>
+  <div class="titles"><h1>BatteryForge</h1><p id="subtitle">Linux battery monitor</p></div>
   <div class="top-actions">
     <label class="sr" for="interval">Refresh interval</label>
     <select id="interval" aria-label="Refresh interval">
@@ -35,7 +35,8 @@
   <button class="nav-item" data-view="guide">Guide</button>
   <button class="nav-item" data-view="settings">Settings</button>
   <button class="nav-item" data-view="pro">Pro &amp; Sponsor</button>
-  <p class="drawer-foot">FORGE · A.R.J<br><span id="sourceNote"></span></p>
+  <div class="drawer-foot">FORGE · A.R.J<br><span id="sourceNote"></span>
+    <nav class="arj-links" aria-label="A.R.J links"><a href="https://github.com/ARJ-CODEX" data-arj-link="github" target="_blank" rel="noopener noreferrer" aria-label="A.R.J on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a href="https://arj-apps.pages.dev" data-arj-link="apps" target="_blank" rel="noopener noreferrer" aria-label="A.R.J apps" title="A.R.J apps"><img src="arj-home.webp" alt=""></a><a href="https://arj-donate.pages.dev" data-arj-link="donate" target="_blank" rel="noopener noreferrer" aria-label="Support A.R.J" title="Support A.R.J"><img src="arj-donate.webp" alt=""></a></nav><p class="arj-copy">© A.R.J</p></div>
 </nav>
 <div id="scrim" class="scrim" hidden></div>
 
@@ -66,6 +67,10 @@
       </div>
       <div class="cards" id="statCards"></div>
     </div>
+    <div class="panel"><div class="panel-head"><h2>Battery insights</h2>
+      <span class="muted small">Free, computed locally from reported values and recorded history</span></div>
+      <div class="cards" id="insightCards"></div>
+      <p class="muted small" id="insightNote"></p></div>
     <div class="panel">
       <div class="panel-head"><h2>Charge history</h2>
         <div class="row-gap wrap">
@@ -76,6 +81,7 @@
       <canvas id="chartOverview" height="170" aria-label="Battery percent history chart" role="img"></canvas>
       <p class="legend"><span class="sw gold"></span>Charge %<span class="sw red"></span>Power (W, scaled)
         <span class="muted" id="chartNote"></span></p>
+      <p class="muted small" id="overviewExportMsg" role="status"></p>
     </div>
     <div class="grid2">
       <div class="panel"><h2>AC adapters</h2><div id="adapterSummary"><p class="muted">Loading…</p></div></div>
@@ -96,6 +102,12 @@
   <section id="view-history" class="view" hidden>
     <div class="panel">
       <div class="panel-head"><h2>History</h2><span class="muted" id="historyCount"></span></div>
+      <div class="row-gap wrap"><label>Range
+        <select id="historyRange" aria-label="History range">
+          <option value="0" selected>All in view</option><option value="3600">Last hour</option>
+          <option value="21600">Last 6 hours</option><option value="86400">Last day</option>
+          <option value="604800">Last week</option></select></label>
+        <span class="muted small" id="historyRangeNote"></span></div>
       <canvas id="chartHistory" height="210" aria-label="Battery history chart" role="img"></canvas>
       <p class="legend"><span class="sw gold"></span>Charge %<span class="sw red"></span>Power (W, scaled)</p>
       <div class="cards" id="historyStats"></div>
@@ -120,15 +132,20 @@
   <section id="view-alerts" class="view" hidden>
     <div class="panel"><h2>Low-battery alerts</h2>
       <div class="form-grid">
-        <label class="check block"><input type="checkbox" id="alertsEnabled"> Enable low-battery alerts</label>
-        <label>Low threshold (%) <input type="number" id="lowThreshold" min="5" max="60" step="1"></label>
-        <label>Critical threshold (%) <input type="number" id="criticalThreshold" min="3" max="59" step="1"></label>
-        <label>Cooldown (minutes) <input type="number" id="cooldownMin" min="1" max="240" step="1"></label>
+        <label class="check block"><input type="checkbox" id="alertsEnabled" checked> Enable low-battery alerts</label>
+        <label>Low threshold (%) <input type="number" id="lowThreshold" min="5" max="60" step="1" value="20"></label>
+        <label>Critical threshold (%) <input type="number" id="criticalThreshold" min="3" max="59" step="1" value="10"></label>
+        <label>Cooldown (minutes) <input type="number" id="cooldownMin" min="1" max="240" step="1" value="30"></label>
+        <label class="check block"><input type="checkbox" id="fullAlertEnabled"> Remind me when charged</label>
+        <label>Charged reminder at (%) <input type="number" id="fullThreshold" min="50" max="100" step="1" value="90"></label>
+        <label class="check block"><input type="checkbox" id="tempAlertEnabled" checked> Warn on high temperature</label>
+        <label>Temperature limit (°C) <input type="number" id="tempThresholdC" min="35" max="70" step="1" value="50"></label>
       </div>
       <div class="row-gap wrap"><button class="btn primary" id="saveAlerts">Save alert settings</button>
         <span class="muted small" id="alertsMsg" role="status"></span></div>
-      <p class="muted small">Alerts fire while discharging, show a desktop notification plus an
-        in-app banner, respect the cooldown, and re-arm after recovery or charging.</p>
+      <p class="muted small">Low alerts fire while discharging; the charged reminder and temperature
+        warning have their own re-arm bands. All show a desktop notification plus an
+        in-app banner and respect the cooldown, so nothing can spam you.</p>
     </div>
     <div class="panel"><h2>Charge limit</h2>
       <div id="chargeLimitBody"><p class="muted">Loading…</p></div>
@@ -167,8 +184,8 @@
         <label>Refresh interval
           <select id="optRefresh"><option value="2">2 seconds</option><option value="5">5 seconds</option>
             <option value="10">10 seconds</option><option value="30">30 seconds</option></select></label>
-        <label class="check block"><input type="checkbox" id="optRecord"> Record history while running</label>
-        <label class="check block"><input type="checkbox" id="optAlerts"> Enable low-battery alerts</label>
+        <label class="check block"><input type="checkbox" id="optRecord" checked> Record history while running</label>
+        <label class="check block"><input type="checkbox" id="optAlerts" checked> Enable low-battery alerts</label>
         <label class="check block"><input type="checkbox" id="optMotion"> Reduce motion</label>
       </div>
       <div class="row-gap wrap"><button class="btn primary" id="saveSettings">Save settings</button>
@@ -180,7 +197,7 @@
 
   <section id="view-pro" class="view" hidden>
     <div class="panel"><h2>Pro &amp; Sponsor</h2>
-      <p>BatteryForge 1.0.1 is complete and free to use: monitoring, history, alerts,
+      <p>BatteryForge 1.0.4 is complete and free to use: monitoring, insights, history, alerts,
         charge-limit control where hardware allows, and power profiles are not paywalled.</p>
       <p class="muted">A Pro edition and sponsor payment path are planned but not sold yet.
         There is no checkout in this build, no license key is required, and nothing here
@@ -197,6 +214,8 @@
     </div>
   </section>
 </main>
+
+<footer class="arj-footer"><nav class="arj-links" aria-label="A.R.J links"><a href="https://github.com/ARJ-CODEX" data-arj-link="github" target="_blank" rel="noopener noreferrer" aria-label="A.R.J on GitHub" title="GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg></a><a href="https://arj-apps.pages.dev" data-arj-link="apps" target="_blank" rel="noopener noreferrer" aria-label="A.R.J apps" title="A.R.J apps"><img src="arj-home.webp" alt=""></a><a href="https://arj-donate.pages.dev" data-arj-link="donate" target="_blank" rel="noopener noreferrer" aria-label="Support A.R.J" title="Support A.R.J"><img src="arj-donate.webp" alt=""></a></nav><p class="arj-copy">© A.R.J</p></footer>
 
 <div id="modalScrim" class="scrim modal-scrim" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">

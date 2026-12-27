@@ -1,5 +1,5 @@
 'use strict';
-/* BatteryForge preload by A.R.J. Narrow, explicit bridge only. */
+/* BatteryForge preload. Narrow, explicit bridge only. */
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('batteryForge', {
   snapshot: () => ipcRenderer.invoke('bf:snapshot'),
@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld('batteryForge', {
   historyClear: () => ipcRenderer.invoke('bf:history-clear', { confirmed: true }),
   exportData: kind => ipcRenderer.invoke('bf:export', { kind }),
   openGithub: () => ipcRenderer.invoke('bf:open-github'),
+  openLink: key => ipcRenderer.invoke('bf:open-link', { key }),
 });

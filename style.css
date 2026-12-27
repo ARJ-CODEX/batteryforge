@@ -47,7 +47,7 @@ select,input[type=number],input[type=text]{background:var(--surface2);color:var(
 .drawer-foot{margin-top:auto;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40}
 .scrim[hidden]{display:none}
-main{max-width:1180px;margin:0 auto;padding:20px 18px 48px}
+main{max-width:1180px;margin:0 auto;padding:20px 18px 128px}
 .view{animation:fadeIn .25s ease}
 .view[hidden]{display:none}
 @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -133,7 +133,7 @@ th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);white-spa
 .modal h2{margin:0;color:var(--gold2);font-size:20px}
 .modal-body{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:560px){
-  main{padding:14px 12px 40px}
+  main{padding:14px 12px 128px} /* fixed footer clearance at every width */
   .topbar{gap:8px;padding:10px 12px}
   .titles h1{font-size:20px}.titles p{display:none}
   .logo{display:none}
@@ -164,3 +164,19 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
 .pill{white-space:normal;overflow-wrap:anywhere;text-align:center}
 .btn{overflow-wrap:anywhere}
 select,input,img,svg,canvas{max-width:100%}
+
+/* A.R.J links: menu set + attached fixed bottom bar (drawer is an overlay,
+   not always open, and there is no bottom nav). The footer hides while the
+   drawer is open so exactly one set is visible; main padding reserves its
+   height so it overlaps nothing, and the modal scrim (z 60) covers it. */
+.arj-links{display:flex;align-items:center;justify-content:center;gap:14px}
+.arj-links a{width:46px;height:46px;flex:none;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#f6d365;background:linear-gradient(160deg,#23232f,#101016);border:1px solid rgba(232,183,58,.55);box-shadow:0 8px 20px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,240,190,.28);transition:transform .18s ease}
+.arj-links a:hover{transform:translateY(-2px) scale(1.04);border-color:#e01e2b}
+.arj-links a:active{transform:scale(.93)}
+.arj-links svg{width:25px;height:25px;fill:currentColor}
+.arj-links img{width:100%;height:100%;object-fit:cover;display:block}
+.drawer-foot .arj-links{margin:14px 0 2px}
+.arj-copy{margin:5px 0 0;text-align:center;color:#aa9c78;font-size:11px;line-height:1.2;letter-spacing:.4px}
+.arj-footer{position:fixed;left:0;right:0;bottom:0;z-index:20;background:linear-gradient(180deg,#14141a,#0c0c0f);border-top:1px solid var(--line);padding:8px 12px 7px}
+body.drawer-open .arj-footer{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.arj-links a{transition:none}}
